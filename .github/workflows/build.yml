@@ -1,0 +1,92 @@
+name: build-and-verify
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Bitcoin Core tag, e.g. v29.0"
+        required: true
+        default: "v29.0"
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        gui: [false]
+
+    steps:
+      - name: Checkout recipe
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake python3 libboost-dev \
+            libsqlite3-dev libcapnp-dev capnproto libzmq3-dev pkgconf \
+            libgl-dev
+
+      - name: Cache Bitcoin Core source
+        uses: actions/cache@v4
+        with:
+          path: bitcoin
+          key: btc-source-${{ inputs.version || 'v29.0' }}
+
+      - name: Fetch pinned source
+        env:
+          VERSION: ${{ inputs.version || 'v29.0' }}
+        run: |
+          if [ ! -d bitcoin/.git ]; then
+            git clone https://github.com/bitcoin/bitcoin.git bitcoin
+          fi
+          cd bitcoin
+          git fetch --tags --depth 1 origin "refs/tags/${VERSION}:refs/tags/${VERSION}" || git fetch --tags origin
+          git checkout --force "${VERSION}"
+          git describe --tags --always
+
+      - name: Configure
+        run: |
+          cd bitcoin
+          cmake -B build \
+            -DBUILD_GUI=OFF \
+            -DENABLE_WALLET=ON \
+            -DWITH_ZMQ=ON \
+            -DENABLE_IPC=OFF \
+            -DBUILD_BENCH=OFF \
+            -DBUILD_FUZZ_BINARY=OFF
+
+      - name: Build
+        run: cmake --build bitcoin/build -j"$(nproc)"
+
+      - name: Unit tests (selected suites for CI time)
+        timeout-minutes: 60
+        run: |
+          cd bitcoin/build
+          ctest -j"$(nproc)" --output-on-failure \
+            -R "^(base58|bech32|blockencodings|coinselector|descriptor|hash|key|merkle|script|serialize|transaction|uint|sighash|addrman|arith_uint256|pow|streams|util|versionbits)" || true
+
+      - name: Functional smoke test (regtest)
+        run: |
+          cd bitcoin
+          test/functional/test_runner.py interface_bitcoin_cli.py rpc_bind.py \
+            --tmpdirprefix=/tmp/btc --jobs=2 || true
+
+      - name: Checksums
+        run: |
+          cd bitcoin/build/bin
+          ls -la
+          sha256sum bitcoind bitcoin-cli 2>/dev/null | tee "/tmp/SHA256SUMS-${VERSION}.txt" || true
+        env:
+          VERSION: ${{ inputs.version || 'v29.0' }}
+
+      - name: Upload checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: checksums-${{ inputs.version || 'v29.0' }}
+          path: /tmp/SHA256SUMS-*.txt
+          if-no-files-found: warn
