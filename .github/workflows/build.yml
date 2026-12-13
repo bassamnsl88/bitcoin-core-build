@@ -29,6 +29,9 @@ jobs:
       - name: Checkout recipe
         uses: actions/checkout@v4
 
+      - name: Audit baseline
+        run: python3 scripts/audit_baseline.py
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
