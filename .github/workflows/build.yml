@@ -1,5 +1,4 @@
-# بيان بناء مرجعي: يبني Bitcoin Core من وسم مثبّت ويخرج بصمات SHA-256.
-# المصدر: https://github.com/bitcoin/bitcoin (رخصة MIT). لا يستخدم هذا الملف علامة المشروع.
+# بيان بناء مرجعي؛ لا يدل على اعتماد أو ارتباط رسمي بمشروع Bitcoin Core.
 name: build-and-verify
 
 on:
@@ -8,8 +7,13 @@ on:
       version:
         description: "Bitcoin Core tag, e.g. v29.0"
         required: true
-        default: "v29.0"
+        default: v29.0
   pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "0 17 * * 0"
 
 permissions:
   contents: read
@@ -30,31 +34,33 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake python3 libboost-dev \
             libsqlite3-dev libcapnp-dev capnproto libzmq3-dev pkgconf \
-            libevent-dev
+            libevent-dev libgl-dev
+          pkg-config --modversion libevent libzmq sqlite3
 
-      - name: Environment record
+      - name: Record build environment
         run: |
           echo "date:      $(date -u +%FT%TZ)"
-          echo "os:        $(lsb_release -ds)"
+          echo "os:        $(. /etc/os-release && echo "$PRETTY_NAME")"
           echo "kernel:    $(uname -srm)"
-          echo "gcc:       $(gcc -dumpfullversion)"
+          echo "gcc:       $(gcc --version | head -1)"
           echo "cmake:     $(cmake --version | head -1)"
           echo "cpu:       $(nproc) cores"
           echo "ram_gb:    $(awk '/MemTotal/{printf "%.1f", $2/1048576}' /proc/meminfo)"
           echo "disk_free: $(df -h . | awk 'NR==2{print $4}')"
-          pkg-config --modversion libevent libzmq sqlite3 2>&1 || true
 
       - name: Fetch pinned source
         run: |
           git clone --depth 1 --branch "$VERSION" https://github.com/bitcoin/bitcoin.git bitcoin
           cd bitcoin
-          git describe --tags --always
-          git rev-parse HEAD
+          {
+            echo "### Bitcoin Core source"
+            echo "- Tag: \`$(git describe --tags)\`"
+            echo "- Commit: \`$(git rev-parse HEAD)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Configure
         run: |
-          cd bitcoin
-          cmake -B build \
+          cmake -S bitcoin -B bitcoin/build \
             -DBUILD_GUI=OFF \
             -DENABLE_WALLET=ON \
             -DWITH_ZMQ=ON \
@@ -65,19 +71,23 @@ jobs:
       - name: Build
         run: cmake --build bitcoin/build -j"$(nproc)"
 
-      - name: Checksums
+      - name: Run quick tests
+        run: ctest --test-dir bitcoin/build -R '^test_bitcoin$' --output-on-failure
+
+      - name: Create checksums
         run: |
           cd bitcoin/build/bin
-          sha256sum bitcoind bitcoin-cli 2>/dev/null | tee "/tmp/SHA256SUMS-${VERSION}.txt"
+          sha256sum bitcoind bitcoin-cli | tee "$GITHUB_WORKSPACE/SHA256SUMS-${VERSION}.txt"
+          {
+            echo "### Binary SHA-256"
+            echo '```'
+            cat "$GITHUB_WORKSPACE/SHA256SUMS-${VERSION}.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload checksums
         uses: actions/upload-artifact@v4
         with:
           name: checksums-${{ env.VERSION }}
-          path: /tmp/SHA256SUMS-*.txt
+          path: SHA256SUMS-${{ env.VERSION }}.txt
           if-no-files-found: error
-
-# ملاحظات القبول:
-# - ubuntu-24.04 يشمل libevent عبر libevent-dev (كان سبب فشل التشغيل #2).
-# - لا نبنى الواجهة الرسومية في CI (لا Qt على runners).
-# - لا نشغّل ctest هنا (وقت التشغيل)؛ الاختبارات في RUNBOOK.

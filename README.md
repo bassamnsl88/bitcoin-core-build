@@ -47,3 +47,9 @@ cmake -B build -DENABLE_WALLET=OFF
 ## الرخصة
 
 هذا الملف توثيقي؛ Bitcoin Core نفسه تحت رخصة MIT.
+
+## Quick verification
+
+تحقق من بصمات `bitcoind` و`bitcoin-cli` وأعد البناء من وسم مثبّت عبر
+[دليل التحقق](docs/VERIFY.md). يمكن مقارنة البصمات محليًا باستخدام
+[`scripts/verify.sh`](scripts/verify.sh).
