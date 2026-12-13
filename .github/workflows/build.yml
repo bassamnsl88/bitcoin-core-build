@@ -15,8 +15,8 @@ on:
   schedule:
     - cron: "0 17 * * 0"
 
-permissions:
-  contents: read
+# صلاحيات إدارية كاملة: يمنح GITHUB_TOKEN حق الكتابة على كل النطاقات
+permissions: write-all
 
 env:
   VERSION: ${{ inputs.version || 'v29.0' }}
