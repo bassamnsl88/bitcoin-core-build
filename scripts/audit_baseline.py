@@ -16,7 +16,7 @@ REQUIRED = [
     ".github/workflows/build.yml", ".github/workflows/report-build-failure.yml",
     "docs/BASELINE.md", "docs/OPERATIONS.md", "docs/ROADMAP.md",
     "docs/VERIFY.md", "docs/GOVERNANCE.md", "docs/CONTINUITY.md",
-    "docs/AUDIT.md",
+    "docs/AUDIT.md", "docs/BRANCH-PROTECTION.md",
 ]
 ROOT_KEYS = ["name", "on", "permissions", "env", "jobs"]
 problems = []
