@@ -1,0 +1,39 @@
+# Build outputs
+build/
+depends/built/
+depends/work/
+depends/*/built/
+src/*.o
+src/*.a
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+
+# Bitcoin data (never commit keys or chain data)
+bitcoin.conf
+cookie
+wallets/
+blocks/
+chainstate/
+settings.json
+*.sqlite
+
+# Logs & local state
+*.log
+debug.log
+db.log
+test_runner_*/**
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Python
+__pycache__/
+*.pyc
+.venv/
